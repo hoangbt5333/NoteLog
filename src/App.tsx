@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { LogOut, Menu, NotebookPen, Plus, Search } from 'lucide-react';
+import { Download, LogOut, Menu, NotebookPen, Plus, Search } from 'lucide-react';
 import { ConfirmModal } from './components/ConfirmModal';
+import { ExportModal } from './components/ExportModal';
+import { SyncStatusBadge } from './components/SyncStatusBadge';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AuthProvider, useAuth } from './features/auth/AuthProvider';
 import { AuthScreen } from './features/auth/AuthScreen';
@@ -8,6 +10,7 @@ import { EntryComposer } from './features/entries/EntryComposer';
 import { EntryTimeline } from './features/entries/EntryTimeline';
 import { useEntries } from './features/entries/useEntries';
 import { SearchModal } from './features/search/SearchModal';
+import { useSync } from './features/sync/useSync';
 import { TabModal } from './features/tabs/TabModal';
 import { MobileTabBar, TabSidebar } from './features/tabs/TabSidebar';
 import { useTabs } from './features/tabs/useTabs';
@@ -21,6 +24,7 @@ const SELECTED_TAB_KEY = 'notelog-selected-tab';
 function MainWorkspace({ userId, userEmail }: { userId: string; userEmail?: string }) {
   const { signOut } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { online, status: syncStatus, pendingCount, lastError, syncNow } = useSync(userId);
   const { allTabs, activeTabs, archivedTabs, createTab, updateTab, reorderTab, deleteTab } =
     useTabs(userId);
 
@@ -29,6 +33,7 @@ function MainWorkspace({ userId, userEmail }: { userId: string; userEmail?: stri
   );
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const [highlightedEntryId, setHighlightedEntryId] = useState<string | null>(null);
 
   const toggleSearch = useCallback(() => {
@@ -91,18 +96,18 @@ function MainWorkspace({ userId, userEmail }: { userId: string; userEmail?: stri
 
   return (
     <div className="flex h-full flex-col bg-slate-50 dark:bg-slate-950">
-      <header className="flex h-13 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900 sm:px-4">
-        <div className="flex min-w-0 items-center gap-2">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900 sm:px-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <button
             type="button"
             onClick={() => setMobileDrawerOpen(true)}
             aria-label="Mở danh sách tab"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 md:hidden"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 md:hidden"
           >
             <Menu className="h-5 w-5" />
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-white">
               <NotebookPen className="h-4 w-4" />
             </div>
@@ -112,16 +117,16 @@ function MainWorkspace({ userId, userEmail }: { userId: string; userEmail?: stri
           </div>
 
           {currentTab && (
-            <div className="hidden items-center gap-2 border-l border-slate-200 pl-3 dark:border-slate-800 sm:flex">
+            <div className="hidden min-w-0 items-center gap-2 border-l border-slate-200 pl-3 dark:border-slate-800 sm:flex">
               <span
                 className="h-2.5 w-2.5 shrink-0 rounded-full"
                 style={{ backgroundColor: currentTab.color ?? DEFAULT_TAB_COLOR }}
               />
-              <span className="max-w-[220px] truncate text-sm font-medium text-slate-700 dark:text-slate-200">
+              <span className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">
                 {currentTab.name}
               </span>
               {currentTab.archived && (
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                <span className="shrink-0 whitespace-nowrap rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
                   Đã lưu trữ
                 </span>
               )}
@@ -129,7 +134,14 @@ function MainWorkspace({ userId, userEmail }: { userId: string; userEmail?: stri
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
+          <SyncStatusBadge
+            online={online}
+            status={syncStatus}
+            pendingCount={pendingCount}
+            lastError={lastError}
+            onRetry={() => void syncNow()}
+          />
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
@@ -147,6 +159,15 @@ function MainWorkspace({ userId, userEmail }: { userId: string; userEmail?: stri
               {userEmail}
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setExportOpen(true)}
+            title="Xuất dữ liệu (Markdown / JSON)"
+            aria-label="Xuất dữ liệu"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            <Download className="h-4 w-4" />
+          </button>
           <ThemeToggle theme={theme} onToggle={toggleTheme} />
           <button
             type="button"
@@ -240,6 +261,15 @@ function MainWorkspace({ userId, userEmail }: { userId: string; userEmail?: stri
           setSelectedTabId(tabId);
           setHighlightedEntryId(entryId);
         }}
+      />
+
+      <ExportModal
+        open={exportOpen}
+        userId={userId}
+        currentTab={currentTab}
+        currentTabEntries={entries}
+        allTabs={allTabs}
+        onClose={() => setExportOpen(false)}
       />
 
       <ConfirmModal

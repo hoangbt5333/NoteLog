@@ -226,7 +226,14 @@ begin
 end;
 $$;
 
--- 8. Enable Realtime
+-- 9. Grants for authenticated role (required alongside RLS)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.tabs to authenticated;
+grant select, insert, update, delete on table public.entries to authenticated;
+grant execute on function public.immutable_unaccent(text) to authenticated;
+grant execute on function public.search_entries(text, uuid, timestamptz, timestamptz, bool, int) to authenticated;
+
+-- 10. Enable Realtime
 alter table public.tabs replica identity full;
 alter table public.entries replica identity full;
 
