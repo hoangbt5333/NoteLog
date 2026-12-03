@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { LogOut, Menu, NotebookPen, Plus } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { LogOut, Menu, NotebookPen, Plus, Search } from 'lucide-react';
 import { ConfirmModal } from './components/ConfirmModal';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AuthProvider, useAuth } from './features/auth/AuthProvider';
@@ -7,9 +7,11 @@ import { AuthScreen } from './features/auth/AuthScreen';
 import { EntryComposer } from './features/entries/EntryComposer';
 import { EntryTimeline } from './features/entries/EntryTimeline';
 import { useEntries } from './features/entries/useEntries';
+import { SearchModal } from './features/search/SearchModal';
 import { TabModal } from './features/tabs/TabModal';
 import { MobileTabBar, TabSidebar } from './features/tabs/TabSidebar';
 import { useTabs } from './features/tabs/useTabs';
+import { useKeyboardShortcut } from './hooks/useKeyboardShortcut';
 import { useTheme } from './hooks/useTheme';
 import { DEFAULT_TAB_COLOR } from './lib/colors';
 import type { EntryRecord, TabRecord } from './types/database';
@@ -26,6 +28,19 @@ function MainWorkspace({ userId, userEmail }: { userId: string; userEmail?: stri
     window.localStorage.getItem(SELECTED_TAB_KEY),
   );
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [highlightedEntryId, setHighlightedEntryId] = useState<string | null>(null);
+
+  const toggleSearch = useCallback(() => {
+    setSearchOpen((prev) => !prev);
+  }, []);
+  useKeyboardShortcut('k', toggleSearch, { metaOrCtrl: true });
+
+  useEffect(() => {
+    if (!highlightedEntryId) return;
+    const timer = window.setTimeout(() => setHighlightedEntryId(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [highlightedEntryId]);
 
   const [tabModalState, setTabModalState] = useState<{
     open: boolean;
@@ -115,6 +130,18 @@ function MainWorkspace({ userId, userEmail }: { userId: string; userEmail?: stri
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            title="Tìm kiếm (Ctrl/Cmd + K)"
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-sm text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200 sm:px-3"
+          >
+            <Search className="h-4 w-4" />
+            <span className="hidden sm:inline">Tìm kiếm...</span>
+            <kbd className="hidden rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 md:inline">
+              Ctrl K
+            </kbd>
+          </button>
           {userEmail && (
             <span className="hidden text-xs text-slate-500 dark:text-slate-400 lg:inline">
               {userEmail}
@@ -161,6 +188,7 @@ function MainWorkspace({ userId, userEmail }: { userId: string; userEmail?: stri
               <EntryTimeline
                 tabId={currentTab.id}
                 entries={entries}
+                highlightedEntryId={highlightedEntryId}
                 onUpdateEntry={updateEntry}
                 onTogglePinEntry={togglePinEntry}
                 onDeleteEntry={(entry) => setConfirmDeleteEntry(entry)}
@@ -201,6 +229,17 @@ function MainWorkspace({ userId, userEmail }: { userId: string; userEmail?: stri
         initialColor={tabModalState.tab?.color ?? DEFAULT_TAB_COLOR}
         onSave={(name, color) => void handleSaveTabModal(name, color)}
         onClose={() => setTabModalState((prev) => ({ ...prev, open: false }))}
+      />
+
+      <SearchModal
+        open={searchOpen}
+        userId={userId}
+        tabs={allTabs}
+        onClose={() => setSearchOpen(false)}
+        onSelectResult={(tabId, entryId) => {
+          setSelectedTabId(tabId);
+          setHighlightedEntryId(entryId);
+        }}
       />
 
       <ConfirmModal
